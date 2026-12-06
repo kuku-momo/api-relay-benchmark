@@ -1,0 +1,2 @@
+# 每行一个 base_url
+https://ai.tt2066.top/v1
