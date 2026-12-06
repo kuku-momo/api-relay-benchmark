@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 中转站怎么自己测速：可用率、状态码与延迟中位数</title>
+<meta name="description" content="不用装第三方工具，用一段 Python 脚本自测 API 中转站的可用率与延迟：并发打 /v1/models，输出状态码、中位延迟、最快最慢，给出结果怎么读。">
+<meta name="keywords" content="AI中转站评测,中转站测速,API中转站可用率,api relay benchmark,中转站延迟">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://kuku-momo.github.io/api-relay-benchmark/">
+<meta property="og:type" content="article"><meta property="og:title" content="AI 中转站怎么自己测速：可用率、状态码与延迟中位数">
+<meta property="og:description" content="不用装第三方工具，用一段 Python 脚本自测 API 中转站的可用率与延迟：并发打 /v1/models，输出状态码、中位延迟、最快最慢，给出结果怎么读。"><meta property="og:url" content="https://kuku-momo.github.io/api-relay-benchmark/">
+<style>body{font:16px/1.8 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#0b1220;color:#dbeafe;margin:0}
+.wrap{max-width:760px;margin:0 auto;padding:44px 22px 70px}
+nav{font-size:14px;color:#7f93b5;margin-bottom:24px}
+nav a{color:#67a4ff;text-decoration:none;margin-right:14px}
+h1{font-size:27px;line-height:1.35;margin:0 0 12px}
+.lead{color:#a9bad4;margin-bottom:24px}
+h2{font-size:19px;margin:30px 0 10px;padding-top:12px;border-top:1px solid #1c2740}
+p,li{color:#c2d0e6}
+ul,ol{margin:10px 0 10px 22px}
+li{margin:5px 0}
+code{background:#141f36;border:1px solid #1e2c49;border-radius:5px;padding:1px 6px;font-size:14px;color:#8fb8ff}
+pre{background:#101a2e;border:1px solid #1e2c49;border-radius:10px;padding:14px;overflow-x:auto}
+pre code{background:none;border:0;color:#cfe0ff;font-size:13px}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid #1e2c49;padding:8px 10px;text-align:left}th{background:#101a2e;color:#a9bad4}
+.cta{display:block;background:linear-gradient(135deg,#2f6bff,#6b46ff);color:#fff;text-decoration:none;padding:13px 20px;border-radius:10px;font-weight:600;text-align:center;margin:24px 0}
+.note{background:#0f1a2c;border-left:3px solid #2f6bff;border-radius:0 8px 8px 0;padding:11px 15px;margin:14px 0;color:#a9bad4}
+footer{margin-top:40px;padding-top:16px;border-top:1px solid #1c2740;color:#6b7f9e;font-size:13px}
+footer a{color:#67a4ff;text-decoration:none;margin-right:12px}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"自测 AI 中转站可用率与延迟","inLanguage":"zh-CN","step":[{"@type":"HowToStep","position":1,"name":"准备脚本","text":"git clone api-relay-benchmark，无需安装依赖"},{"@type":"HowToStep","position":2,"name":"填入端点与 Key","text":"base_url 填到 /v1，参数 --key 传中转站 Key"},{"@type":"HowToStep","position":3,"name":"读结果","text":"看成功次数、状态码与中位延迟，判断是权限、通道还是本地网络问题"}]}</script>
+</head><body><div class="wrap">
+<nav><a href="https://kuku-momo.github.io/">文档入口</a><a href="https://kuku-momo.github.io/ai-relay/">接入总览</a><a href="https://kuku-momo.github.io/ai-relay/setup/">错误码</a><a href="https://ai.tt2066.top/">中转站</a></nav>
+<h1>AI 中转站自己测一次，比看别人的排行榜有用</h1>
+<p class="lead">中转站的可用率和延迟都会随时间变。别人的榜单是别人那一刻的测量；你跑一次，才知道此刻哪条线是通的。</p>
+
+<h2>测什么</h2>
+<p>只测两件：<b>通不通</b>（状态码）和<b>快不快</b>（中位延迟）。这两件决定你写代码时体验的 90%。</p>
+<pre><code>python3 bench.py https://ai.tt2066.top/v1 --key $RELAY_KEY --rounds 5</code></pre>
+<p>脚本并发请求 <code>/v1/models</code>，每轮取中位数，输出：</p>
+<pre><code>| 端点 | 成功/次数 | 状态码 | 中位延迟 | 最快 | 最慢 |
+| https://ai.tt2066.top/v1 | 5/5 | 200 | 412.3ms | 388.1ms | 470.9ms |</code></pre>
+
+<h2>结果怎么读</h2>
+<table>
+<tr><th>现象</th><th>含义</th></tr>
+<tr><td>全 4xx</td><td>Key 或模型权限问题，不是网络</td></tr>
+<tr><td>5xx 抖动</td><td>上游通道不稳，看是否连续</td></tr>
+<tr><td>中位高、最快正常</td><td>限流或链路拥塞</td></tr>
+<tr><td>只有 error</td><td>DNS / TLS / 超时，先查本地</td></tr>
+</table>
+
+<div class="note">只测 <code>/v1/models</code> 不够代表生成速度。真正的首字节时间要用一条带 <code>stream:true</code> 的请求测，脚本里留了扩展位。</div>
+
+<h2>多久测一次</h2>
+<p>接入前测一次做基线；之后每次客户端"莫名变慢"时再测一次，两次对比就能判断是平台问题还是你本地网络。</p>
+
+<a class="cta" href="https://kuku-momo.github.io/api-relay-benchmark/">拿脚本</a>
+<p>配置怎么写见 <a href="https://kuku-momo.github.io/ai-relay/setup/">三字段配置与错误码对照</a>。</p>
+<footer><a href="https://kuku-momo.github.io/">入口</a><a href="https://kuku-momo.github.io/ai-relay/">接入总览</a><a href="https://ai.tt2066.top/">ai.tt2066.top</a></footer>
+</div></body></html>
